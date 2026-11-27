@@ -37,6 +37,8 @@
 #include "mla_preprocess/mla_preprocess_torch_adpt.h"
 #endif
 #include "mc2/dispatch_ffn_combine/dispatch_ffn_combine_torch_adpt.h"
+#include "mc2/moe_dispatch_v4_ext/moe_dispatch_v4_ext_torch_adpt.h"
+#include "mc2/moe_combine_v4_ext/moe_combine_v4_ext_torch_adpt.h"
 #include "gmm/grouped_matmul_swiglu_quant_weight_nz_tensor_list/grouped_matmul_swiglu_quant_torch_adpt.h"
 #include "gmm/grouped_matmul_swiglu_quant_v2/grouped_matmul_swiglu_quant_v2_torch_adpt.h"
 #include "attention/sparse_flash_attention/sparse_flash_attention_torch_adpt.h"
@@ -3174,6 +3176,34 @@ TORCH_LIBRARY_EXPAND(CONCAT(_C, _ascend), ops)
         "                     int max_output_size, Tensor! out, Tensor! expert_token_nums, Tensor? x_active_mask=None, float swiglu_limit=1000000.0, int world_size=0) -> (Tensor out, Tensor expert_token_nums)"
     );
     ops.impl("dispatch_ffn_combine", torch::kPrivateUse1, &vllm_ascend::dispatch_ffn_combine);
+
+    // moe-dispatch-v4-ext / moe-combine-v4-ext: extended MC2 dispatch/combine
+    // (ascend950, commAlg="" MTE, K<=32/N<=2048). 原版 6/384 路径不受影响。
+    ops.def(
+        "moe_dispatch_v4_ext(Tensor x, Tensor expert_ids, Tensor? scales, Tensor? x_active_mask,"
+        "                    Tensor? expert_scales, str group_ep, int ep_world_size, int ep_rank_id,"
+        "                    int moe_expert_num, str group_tp, int tp_world_size, int tp_rank_id,"
+        "                    int expert_shard_type, int shared_expert_num, int shared_expert_rank_num,"
+        "                    int quant_mode, int global_bs, int expert_token_nums_type, str comm_alg,"
+        "                    int y_dtype, int zero_expert_num=0, int copy_expert_num=0, int const_expert_num=0)"
+        " -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)"
+    );
+    ops.impl("moe_dispatch_v4_ext", torch::kPrivateUse1, &vllm_ascend::moe_dispatch_v4_ext);
+
+    ops.def(
+        "moe_combine_v4_ext(Tensor expand_x, Tensor expert_ids, Tensor assist_info_for_combine,"
+        "                   Tensor ep_send_counts, Tensor expert_scales, Tensor? tp_send_counts,"
+        "                   Tensor? x_active_mask, Tensor? expand_scales, str group_ep,"
+        "                   int ep_world_size, int ep_rank_id, int moe_expert_num, str group_tp,"
+        "                   int tp_world_size, int tp_rank_id, int expert_shard_type,"
+        "                   int shared_expert_num, int shared_expert_rank_num, int global_bs,"
+        "                   int out_dtype, int comm_quant_mode, int group_list_type, str comm_alg,"
+        "                   Tensor? ori_x=None, Tensor? const_expert_alpha_1=None, Tensor? const_expert_alpha_2=None,"
+        "                   Tensor? const_expert_v=None, int zero_expert_num=0, int copy_expert_num=0,"
+        "                   int const_expert_num=0)"
+        " -> Tensor"
+    );
+    ops.impl("moe_combine_v4_ext", torch::kPrivateUse1, &vllm_ascend::moe_combine_v4_ext);
 
     ops.def(
         "npu_add_rms_norm_bias(Tensor x1, "

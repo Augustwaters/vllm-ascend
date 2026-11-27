@@ -593,6 +593,34 @@ target_link_libraries(
 )
 endif()
 
+# moe-dispatch-v4-ext: csrc 无 opsbase 构建目标（fork 未携带 third_party/opbase 构建），
+# vendored mc2 tiling 引用的 Ops::Base::ToString 等符号由 CANN libops_base.so 提供，
+# 否则 opmaster .so 存在未定义符号，安装校验（dlopen）失败。
+# moe-dispatch-v4-ext: cust_opmaster 显式链接 CANN libops_base.so（vendored mc2 tiling
+# 引用 Ops::Base::ToString 等符号；csrc genex 路径在本环境未生效，改为显式路径，幂等无害）。
+if (EXISTS ${ASCEND_CANN_PACKAGE_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/lib64/libops_base.so)
+    message(STATUS "moe-v4-ext: link cust_opmaster with ${ASCEND_CANN_PACKAGE_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/lib64/libops_base.so")
+    target_link_libraries(cust_opmaster PRIVATE ${ASCEND_CANN_PACKAGE_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/lib64/libops_base.so)
+elseif (EXISTS ${ASCEND_CANN_PACKAGE_PATH}/lib64/libops_base.so)
+    message(STATUS "moe-v4-ext: link cust_opmaster with ${ASCEND_CANN_PACKAGE_PATH}/lib64/libops_base.so")
+    target_link_libraries(cust_opmaster PRIVATE ${ASCEND_CANN_PACKAGE_PATH}/lib64/libops_base.so)
+else()
+    message(WARNING "moe-v4-ext: libops_base.so not found under ${ASCEND_CANN_PACKAGE_PATH}")
+endif()
+
+# moe-dispatch-v4-ext: vendored infershape 调用 rtGetSocSpec（libruntime），
+# cust_proto 默认链接清单不含 runtime，补链避免安装校验（dlopen）失败。
+if (EXISTS ${ASCEND_CANN_PACKAGE_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/lib64/libruntime.so)
+    target_link_libraries(cust_proto PRIVATE ${ASCEND_CANN_PACKAGE_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/lib64/libruntime.so)
+elseif (EXISTS ${ASCEND_CANN_PACKAGE_PATH}/lib64/libruntime.so)
+    target_link_libraries(cust_proto PRIVATE ${ASCEND_CANN_PACKAGE_PATH}/lib64/libruntime.so)
+endif()
+if (EXISTS ${ASCEND_CANN_PACKAGE_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/lib64/libops_base.so)
+    target_link_libraries(cust_proto PRIVATE ${ASCEND_CANN_PACKAGE_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/lib64/libops_base.so)
+elseif (EXISTS ${ASCEND_CANN_PACKAGE_PATH}/lib64/libops_base.so)
+    target_link_libraries(cust_proto PRIVATE ${ASCEND_CANN_PACKAGE_PATH}/lib64/libops_base.so)
+endif()
+
 if(TARGET ${COMMON_NAME}_obj)
     add_dependencies(cust_opmaster ${COMMON_NAME}_obj)
 else()
